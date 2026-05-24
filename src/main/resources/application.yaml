@@ -1,0 +1,25 @@
+spring:
+  # Uygulama Adı (Senin yakaladığın satırın YAML versiyonu)
+  application:
+    name: osint-aggregator
+
+  # MySQL Bağlantı Ayarları
+  datasource:
+    url: jdbc:mysql://localhost:3307/osint_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    username: root
+    password: rootpassword
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  # Hibernate/JPA Ayarları
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format-sql: true
+
+  # MongoDB Bağlantı Ayarları
+  data:
+    mongodb:
+      uri: mongodb://localhost:27018/osint_mongo_db
