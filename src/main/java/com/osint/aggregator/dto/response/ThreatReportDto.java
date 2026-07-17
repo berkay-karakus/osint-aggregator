@@ -17,6 +17,7 @@ public class ThreatReportDto {
     private String target;
     private Integer totalRiskScore;
     private LocalDateTime searchDate;
+    private String status;
     
     private Map<String, Object> summaryResults; 
 }

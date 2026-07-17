@@ -28,6 +28,6 @@ public class RawApiResponse {
     private String provider;
 
     @Field(name = "raw_data")
-    private Object rawData;
+    private org.bson.Document rawData;
 
 }

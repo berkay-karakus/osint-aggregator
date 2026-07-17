@@ -1,9 +1,10 @@
 package com.osint.aggregator.repository;
 
-
-import org.springframework.data.jpa.repository.JpaRepository;
+import com.osint.aggregator.model.document.RawApiResponse;
+import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
-public interface RawApiRepository {
+@Repository
+public interface RawApiRepository extends MongoRepository<RawApiResponse, String>{
 
 }

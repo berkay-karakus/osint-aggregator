@@ -1,16 +1,14 @@
 spring:
-  # Uygulama Adı (Senin yakaladığın satırın YAML versiyonu)
+
   application:
     name: osint-aggregator
 
-  # MySQL Bağlantı Ayarları
   datasource:
     url: jdbc:mysql://localhost:3307/osint_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
     username: root
     password: rootpassword
     driver-class-name: com.mysql.cj.jdbc.Driver
 
-  # Hibernate/JPA Ayarları
   jpa:
     hibernate:
       ddl-auto: update
@@ -19,7 +17,17 @@ spring:
       hibernate:
         format-sql: true
 
-  # MongoDB Bağlantı Ayarları
   data:
     mongodb:
       uri: mongodb://localhost:27018/osint_mongo_db
+
+api:
+  shodan:
+    base-url: https://api.shodan.io
+    key: HmGDTGs0PaC1YPM6Dv1mRg3ovgcQ28WP
+  virustotal:
+    base-url: https://www.virustotal.com/api/v3
+    key: df904c26d2667d29931e21e0016d27594fe0c4ce3fc1298e01b269772dceeda3
+  otx:
+    base-url: https://otx.alienvault.com/api/v1
+    key: "354da5c7c262f45810e8e0e3df7c794cf859837f8e673faa7ad36183856d3f84"
