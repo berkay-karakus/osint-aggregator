@@ -123,6 +123,7 @@ function App() {
                   <p className="text-slate-500 text-xs font-bold uppercase mb-1">Taranan Motor</p>
                   <p className="text-4xl font-black text-cyan-500">{result.virusTotalDetails?.totalEngines ?? 0}</p>
                 </div>
+
               </div>
             </div>
 
@@ -154,10 +155,188 @@ function App() {
                 </div>
               ) : (
                 <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-lg text-sm flex items-center gap-3">
-                  <span>⚠️</span> Shodan taraması başarısız oldu veya hedefin altyapısına API erişimi kısıtlı (Örn: 403 Forbidden). Sistem diğer analizlerle risk skorunu hesaplamaya devam etti.
+                  <span>⚠️</span> Shodan taraması başarısız oldu veya hedefin altyapısına API erişimi kısıtlı.
                 </div>
               )}
             </div>
+
+            {/* 3. Kart: AlienVault OTX (Tehdit İstihbaratı) */}
+            <div className="bg-slate-800 rounded-xl border border-slate-700 p-6 shadow-lg">
+              <div className="flex justify-between items-center mb-6 border-b border-slate-700 pb-3">
+                <h3 className="text-lg font-semibold text-slate-200 flex items-center gap-2">
+                  👽 AlienVault OTX İstihbaratı
+                </h3>
+                <span className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide ${result.alienVaultDetails?.apiStatus === 'SUCCESS' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
+                  {result.alienVaultDetails?.apiStatus}
+                </span>
+              </div>
+
+              {result.alienVaultDetails?.apiStatus === 'SUCCESS' ? (
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+                  {/* Pulse Sayısı */}
+                  <div className="col-span-1 bg-slate-900 p-5 rounded-lg border border-slate-700 flex flex-col items-center justify-center text-center">
+                    <p className="text-slate-500 text-xs font-bold uppercase mb-1">Tespit Edilen Pulse</p>
+                    <p className={`text-4xl font-black ${result.alienVaultDetails?.pulseCount > 0 ? 'text-purple-500' : 'text-slate-300'}`}>
+                      {result.alienVaultDetails?.pulseCount ?? 0}
+                    </p>
+                  </div>
+                  
+                  {/* Etiketler (Tags) Alanı */}
+                  <div className="col-span-3">
+                    <p className="text-slate-400 text-sm mb-3">İlişkili Tehdit Etiketleri (Tags):</p>
+                    <div className="flex flex-wrap gap-2">
+                      {result.alienVaultDetails?.relatedTags?.length > 0 ? (
+                        result.alienVaultDetails.relatedTags.map((tag: string, index: number) => (
+                          <span key={index} className="bg-purple-900/30 text-purple-300 border border-purple-700/50 px-3 py-1 rounded-md text-xs font-medium shadow-sm">
+                            #{tag}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-slate-500 italic text-sm">Bu hedef bilinen bir tehdit kampanyasıyla ilişkilendirilemedi (Güvenli).</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-lg text-sm flex items-center gap-3">
+                  <span>⚠️</span> OTX API'sine ulaşılamadı veya veri çekilirken hata oluştu.
+                </div>
+              )}
+            </div>
+
+            {/* 4. Kart: Criminal IP (Dark Web & Altyapı İstihbaratı) */}
+<div className="bg-slate-800 rounded-xl border border-slate-700 p-6 shadow-lg">
+  <div className="flex justify-between items-center mb-6 border-b border-slate-700 pb-3">
+    <h3 className="text-lg font-semibold text-slate-200 flex items-center gap-2">
+      🕵️ Criminal IP Dark Web İstihbaratı
+    </h3>
+    <span className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide ${result.criminalIpDetails?.apiStatus === 'SUCCESS' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
+      {result.criminalIpDetails?.apiStatus}
+    </span>
+  </div>
+
+  {result.criminalIpDetails?.apiStatus === 'SUCCESS' ? (
+    <div>
+      {/* Dark Web Tespiti — en kritik sinyal, öne çıkarılıyor */}
+      <div className={`mb-6 p-5 rounded-lg border text-center ${
+        result.criminalIpDetails?.darkwebDetected
+          ? 'bg-red-500/10 border-red-500/40'
+          : 'bg-emerald-500/10 border-emerald-500/30'
+      }`}>
+        <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-2">Dark Web Durumu</p>
+        <p className={`text-2xl font-black ${result.criminalIpDetails?.darkwebDetected ? 'text-red-400' : 'text-emerald-400'}`}>
+          {result.criminalIpDetails?.darkwebDetected ? '⚠️ DARK WEB\'DE TESPİT EDİLDİ' : '✓ Temiz'}
+        </p>
+      </div>
+
+      {/* Diğer bayraklar ve skorlar */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="bg-slate-900 p-4 rounded-lg border border-slate-700 text-center">
+          <p className="text-slate-500 text-xs font-bold uppercase mb-2">Tor Exit Node</p>
+          <p className={`text-lg font-bold ${result.criminalIpDetails?.torExitNode ? 'text-orange-400' : 'text-slate-300'}`}>
+            {result.criminalIpDetails?.torExitNode ? 'Evet' : 'Hayır'}
+          </p>
+        </div>
+        <div className="bg-slate-900 p-4 rounded-lg border border-slate-700 text-center">
+          <p className="text-slate-500 text-xs font-bold uppercase mb-2">Tarayıcı Aktivitesi</p>
+          <p className={`text-lg font-bold ${result.criminalIpDetails?.scannerActivity ? 'text-amber-400' : 'text-slate-300'}`}>
+            {result.criminalIpDetails?.scannerActivity ? 'Evet' : 'Hayır'}
+          </p>
+        </div>
+        <div className="bg-slate-900 p-4 rounded-lg border border-slate-700 text-center">
+          <p className="text-slate-500 text-xs font-bold uppercase mb-2">Inbound Skor</p>
+          <p className="text-lg font-bold text-cyan-400">{result.criminalIpDetails?.inboundScore ?? 0}</p>
+        </div>
+        <div className="bg-slate-900 p-4 rounded-lg border border-slate-700 text-center">
+          <p className="text-slate-500 text-xs font-bold uppercase mb-2">Outbound Skor</p>
+          <p className="text-lg font-bold text-cyan-400">{result.criminalIpDetails?.outboundScore ?? 0}</p>
+        </div>
+      </div>
+    </div>
+  ) : (
+    <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-lg text-sm flex items-center gap-3">
+      <span>⚠️</span> Criminal IP API'sine ulaşılamadı veya veri çekilirken hata oluştu.
+    </div>
+  )}
+</div>
+
+{/* 5. Kart: Intelligence X (Darknet & Sızıntı Taraması) */}
+<div className="bg-slate-800 rounded-xl border border-slate-700 p-6 shadow-lg">
+  <div className="flex justify-between items-center mb-6 border-b border-slate-700 pb-3">
+    <h3 className="text-lg font-semibold text-slate-200 flex items-center gap-2">
+      🕶️ Intelligence X Darknet & Sızıntı Taraması
+    </h3>
+    <span className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide ${result.intelligenceXDetails?.apiStatus === 'SUCCESS' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
+      {result.intelligenceXDetails?.apiStatus}
+    </span>
+  </div>
+
+  {result.intelligenceXDetails?.apiStatus === 'SUCCESS' ? (
+    <div>
+      {/* Kategori Sayaçları */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div className="bg-slate-900 p-4 rounded-lg border border-slate-700 text-center">
+          <p className="text-slate-500 text-xs font-bold uppercase mb-1">Darknet Anılma</p>
+          <p className={`text-3xl font-black ${result.intelligenceXDetails?.darknetMentions > 0 ? 'text-red-500' : 'text-slate-300'}`}>
+            {result.intelligenceXDetails?.darknetMentions ?? 0}
+          </p>
+        </div>
+        <div className="bg-slate-900 p-4 rounded-lg border border-slate-700 text-center">
+          <p className="text-slate-500 text-xs font-bold uppercase mb-1">Sızıntı Anılma</p>
+          <p className={`text-3xl font-black ${result.intelligenceXDetails?.leakMentions > 0 ? 'text-orange-500' : 'text-slate-300'}`}>
+            {result.intelligenceXDetails?.leakMentions ?? 0}
+          </p>
+        </div>
+        <div className="bg-slate-900 p-4 rounded-lg border border-slate-700 text-center">
+          <p className="text-slate-500 text-xs font-bold uppercase mb-1">Paste Anılma</p>
+          <p className={`text-3xl font-black ${result.intelligenceXDetails?.pasteMentions > 0 ? 'text-yellow-500' : 'text-slate-300'}`}>
+            {result.intelligenceXDetails?.pasteMentions ?? 0}
+          </p>
+        </div>
+        <div className="bg-slate-900 p-4 rounded-lg border border-slate-700 text-center">
+          <p className="text-slate-500 text-xs font-bold uppercase mb-1">Toplam Kayıt</p>
+          <p className="text-3xl font-black text-cyan-500">{result.intelligenceXDetails?.totalRecordsFound ?? 0}</p>
+        </div>
+      </div>
+
+      {/* Tespit Edilen Bucket'lar */}
+      <div className="mb-5">
+        <p className="text-slate-400 text-sm mb-3">Tespit Edilen Kaynak Kategorileri:</p>
+        <div className="flex flex-wrap gap-2">
+          {result.intelligenceXDetails?.uniqueBuckets?.length > 0 ? (
+            result.intelligenceXDetails.uniqueBuckets.map((bucket: string, index: number) => (
+              <span key={index} className="bg-slate-950 text-slate-300 border border-slate-700 px-3 py-1 rounded-md text-xs font-mono">
+                {bucket}
+              </span>
+            ))
+          ) : (
+            <span className="text-slate-500 italic text-sm">Herhangi bir kaynak kategorisi bulunamadı.</span>
+          )}
+        </div>
+      </div>
+
+      {/* Örnek Kayıt Başlıkları */}
+      <div>
+        <p className="text-slate-400 text-sm mb-3">Örnek Kayıt Başlıkları:</p>
+        {result.intelligenceXDetails?.sampleRecordTitles?.length > 0 ? (
+          <ul className="space-y-2">
+            {result.intelligenceXDetails.sampleRecordTitles.map((title: string, index: number) => (
+              <li key={index} className="bg-slate-900 border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-300 font-mono truncate">
+                {title}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <span className="text-slate-500 italic text-sm">Bu hedefle ilişkili bir kayıt bulunamadı (Güvenli).</span>
+        )}
+      </div>
+    </div>
+  ) : (
+    <div className="bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-lg text-sm flex items-center gap-3">
+      <span>⚠️</span> Intelligence X API'sine ulaşılamadı veya veri çekilirken hata oluştu.
+    </div>
+  )}
+</div>
 
           </div>
         </div>

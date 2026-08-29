@@ -5,21 +5,28 @@ import com.osint.aggregator.dto.request.SearchRequestDto;
 import com.osint.aggregator.exception.UnresolvableTargetException;
 import com.osint.aggregator.model.document.RawApiResponse;
 import com.osint.aggregator.model.entity.SearchHistory;
+import com.osint.aggregator.model.enums.ApiStatus;
 import com.osint.aggregator.repository.RawApiRepository;
 import com.osint.aggregator.repository.SearchHistoryRepository;
+import com.osint.aggregator.service.integration.AlienVaultOtxClientService;
 import com.osint.aggregator.service.integration.ShodanClientService;
 import com.osint.aggregator.service.integration.VirusTotalClientService;
+import com.osint.aggregator.service.integration.CriminalIpClientService;
+import com.osint.aggregator.service.integration.IntelligenceXClientService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
+import tools.jackson.databind.json.JsonMapper;
 
-import java.net.InetAddress; 
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
+import java.net.InetAddress;
 import java.net.URI;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -28,91 +35,128 @@ public class ThreatIntelService {
 
     private final ShodanClientService shodanClient;
     private final VirusTotalClientService virusTotalClient;
+    private final AlienVaultOtxClientService otxClient;
+    private final CriminalIpClientService criminalIpClient;
+    private final IntelligenceXClientService intelligenceXClient;
+
     private final SearchHistoryRepository sqlRepository;
     private final RawApiRepository mongoRepository;
-    
     private final CorrelationEngineService correlationEngineService;
+    private final JsonMapper objectMapper;
 
     public Mono<AnalysisResultsDTO> analyzeTarget(SearchRequestDto requestDto) {
         String rawTarget = requestDto.getTarget().trim().toLowerCase();
-        
-        String domainOrIpForShodan = extractDomain(rawTarget);
+        String normalizedHost = extractDomain(rawTarget);
 
-        log.info("OSINT Reaktif Analiz Hattı Tetiklendi. Orijinal Girdi: {}, Shodan Hedefi: {}", rawTarget, domainOrIpForShodan);
+        log.info("OSINT Reaktif Analiz Hattı Tetiklendi. Orijinal Girdi: {}, Normalize Edilmiş Hedef: {}", rawTarget, normalizedHost);
 
-        SearchHistory history = SearchHistory.builder()
-                .target(rawTarget)
-                .totalRiskScore(0)
-                .searchDate(LocalDateTime.now())
-                .build();
-        final SearchHistory savedHistory = sqlRepository.save(history);
-        Long searchId = savedHistory.getId();
+        return Mono.fromCallable(() -> {
+            SearchHistory searchHistory = SearchHistory.builder()
+                    .target(rawTarget)
+                    .totalRiskScore(0)
+                    .searchDate(LocalDateTime.now())
+                    .build();
+            return sqlRepository.save(searchHistory);
+        })
+        .subscribeOn(Schedulers.boundedElastic())
+        .flatMap(savedHistory -> {
+            Long searchId = savedHistory.getId();
 
-        // 1. DÜZELTME: .onErrorReturn ve .defaultIfEmpty zırhları sadece Shodan çağrısına (içeriye) alındı.
-        // Böylece DNS'ten (resolveTargetToIp) gelen UnresolvableTargetException hatası yutulmayıp dışarı fırlatılacak.
-        Mono<Object> shodanReq = resolveTargetToIp(domainOrIpForShodan)
-                .flatMap(ipAddress -> {
-                    log.info("Shodan entegrasyonu için çözümlenen IP adresi: {}", ipAddress);
-                    return shodanClient.fetchIpInfra(ipAddress)
-                            .defaultIfEmpty(new java.util.HashMap<>())
-                            .onErrorReturn(new java.util.HashMap<>())
-                            .timeout(java.time.Duration.ofSeconds(10), Mono.just(new java.util.HashMap<>()));
+            return resolveTargetToIp(normalizedHost)
+                .<AnalysisResultsDTO>flatMap(ipAddress -> {
+                    log.info("Hedef doğrulandı. Çözümlenen IP: {}", ipAddress);
+
+                    Mono<Object> shodanReq = shodanClient.fetchIpInfra(ipAddress)
+                        .defaultIfEmpty(new HashMap<>())
+                        .onErrorReturn(new HashMap<>())
+                        .timeout(Duration.ofSeconds(10), Mono.<Object>just(new HashMap<>()));
+
+                    Mono<Object> vtReq = virusTotalClient.fetchUrlReputation(rawTarget)
+                        .onErrorReturn(new HashMap<>())
+                        .defaultIfEmpty(new HashMap<>())
+                        .timeout(Duration.ofSeconds(10), Mono.<Object>just(new HashMap<>()));
+
+                    Mono<Object> otxReq = otxClient.fetchThreatIntel(rawTarget)
+                        .defaultIfEmpty(new HashMap<>())
+                        .onErrorReturn(new HashMap<>())
+                        .timeout(Duration.ofSeconds(10), Mono.<Object>just(new HashMap<>()));
+
+                    Mono<Object> criminalIpReq = criminalIpClient.fetchIpIntel(ipAddress)
+                        .defaultIfEmpty(new HashMap<>())
+                        .onErrorReturn(new HashMap<>())
+                        .timeout(Duration.ofSeconds(10), Mono.<Object>just(new HashMap<>()));
+                    
+                    Mono<Object> intelXReq = intelligenceXClient.fetchDarkWebData(normalizedHost)
+                        .defaultIfEmpty(new HashMap<>())
+                        .onErrorReturn(new HashMap<>())
+                        .timeout(Duration.ofSeconds(35), Mono.<Object>just(new HashMap<>()));
+
+                        return Mono.zip(shodanReq, vtReq, otxReq, criminalIpReq, intelXReq).<AnalysisResultsDTO>flatMap(tuple -> {
+                            Object shodanRaw = tuple.getT1();
+                            Object vtRaw = tuple.getT2();
+                            Object otxRaw = tuple.getT3();
+                            Object criminalIpRaw = tuple.getT4();
+                            Object intelXRaw = tuple.getT5();
+
+                            List<RawApiResponse> docsToSave = new ArrayList<>();
+
+                            addRawResponseIfSerializable(docsToSave, searchId, "Shodan", shodanRaw);
+                            addRawResponseIfSerializable(docsToSave, searchId, "VirusTotal", vtRaw);
+                            addRawResponseIfSerializable(docsToSave, searchId, "AlienVaultOtx", otxRaw);
+                            addRawResponseIfSerializable(docsToSave, searchId, "CriminalIp", criminalIpRaw);
+                            addRawResponseIfSerializable(docsToSave, searchId, "IntelligenceX", intelXRaw);
+
+
+                            return Mono.<AnalysisResultsDTO>fromCallable(() -> {
+
+                                if (!docsToSave.isEmpty()) {
+                                    try {
+                                        mongoRepository.saveAll(docsToSave);
+                                    } catch (Exception e) {
+                                        log.warn("MongoDB veri yazma hatası.", e);
+                                    }
+                                }
+
+                                AnalysisResultsDTO enrichedResult;
+                                try {
+                                    enrichedResult = correlationEngineService.buildAdvancedAnalysis(rawTarget, shodanRaw, vtRaw, otxRaw, criminalIpRaw, intelXRaw);
+                                } catch (Exception e) {
+                                    log.error("Korelasyon Motoru (Correlation Engine) Ayrıştırma Hatası! Hedef veritabanında olmayabilir.", e);
+                                    enrichedResult = AnalysisResultsDTO.builder()
+                                                .target(rawTarget)
+                                                .totalRiskScore(0)
+                                                .status(ApiStatus.FAILED)
+                                                .build();
+                                }
+
+                                savedHistory.setTotalRiskScore(enrichedResult.getTotalRiskScore());
+                                sqlRepository.save(savedHistory);
+
+                                enrichedResult.setSearchId(searchId.toString());
+                                enrichedResult.setSearchTime(savedHistory.getSearchDate());
+
+                                return enrichedResult;
+
+                            }).subscribeOn(Schedulers.boundedElastic());
+                        });
                 });
-
-       Mono<Object> vtReq = virusTotalClient.fetchUrlReputation(rawTarget)
-                .defaultIfEmpty(new java.util.HashMap<>()) 
-                .onErrorReturn(new java.util.HashMap<>())
-                .timeout(java.time.Duration.ofSeconds(10), Mono.just(new java.util.HashMap<>()));
-
-        return Mono.zip(shodanReq, vtReq).map(tuple -> {
-            Object shodanRaw = tuple.getT1();
-            Object vtRaw = tuple.getT2();
-
-            // 2. DÜZELTME: MongoDB'ye BSON dökümanı çevirme ve yazma işlemi try-catch içine alındı.
-            // Eğer istemcilerden hata Map'i dönerse ve BSON bunu işleyemezse, 500 hatası vermek yerine sessizce loglayıp analize devam edecek.
-            try {
-                if (shodanRaw instanceof Map && vtRaw instanceof Map) {
-                    @SuppressWarnings("unchecked")
-                    RawApiResponse shodanDoc = RawApiResponse.builder()
-                            .searchHistoryId(searchId)
-                            .provider("Shodan")
-                            .rawData(new org.bson.Document((Map<String, Object>) shodanRaw))
-                            .build();
-
-                    @SuppressWarnings("unchecked")
-                    RawApiResponse vtDoc = RawApiResponse.builder()
-                            .searchHistoryId(searchId)
-                            .provider("VirusTotal")
-                            .rawData(new org.bson.Document((Map<String, Object>) vtRaw))
-                            .build();
-
-                    mongoRepository.saveAll(List.of(shodanDoc, vtDoc));
-                }
-            } catch (Exception e) {
-                log.warn("MongoDB ham veri kayıt hatası (İşlem devam ediyor): {}", e.getMessage());
-            }
-
-            AnalysisResultsDTO enrichedResult = null;
-
-            try {
-                enrichedResult = correlationEngineService.buildAdvancedAnalysis(rawTarget, shodanRaw, vtRaw);
-            } catch (Exception e) {
-                log.error("Korelasyon Motoru (Correlation Engine) Ayrıştırma Hatası! Hedef veritabanında olmayabilir: {}", e.getMessage());
-             enrichedResult = AnalysisResultsDTO.builder()
-                            .target(rawTarget)
-                            .totalRiskScore(0)
-                            .status("FAILED")
-                            .build();
-            }
-
-            savedHistory.setTotalRiskScore(enrichedResult.getTotalRiskScore());
-            sqlRepository.save(savedHistory);
-
-            enrichedResult.setSearchId(searchId.toString());
-            enrichedResult.setSearchTime(savedHistory.getSearchDate());
-
-            return enrichedResult;
         });
+    }
+
+    private void addRawResponseIfSerializable(List<RawApiResponse> docs, Long searchId, String provider, Object raw) {
+        if (raw == null) {
+            return;
+        }
+        try {
+            String json = objectMapper.writeValueAsString(raw);
+            docs.add(RawApiResponse.builder()
+                    .searchHistoryId(searchId)
+                    .provider(provider)
+                    .rawData(org.bson.Document.parse(json))
+                    .build());
+        } catch (Exception e) {
+            log.warn("{} JSON ayrıştırma hatası.", provider, e);
+        }
     }
 
     private String extractDomain(String input) {
@@ -126,7 +170,7 @@ public class ThreatIntelService {
             String host = uri.getHost();
             return (host == null) ? input : host;
         } catch (Exception e) {
-            log.warn ("URL ayrıştırma hatası. Orijinal input: {}", input);
+            log.warn("URL ayrıştırma hatası. Orijinal input: {}", input);
             return input;
         }
     }
@@ -137,9 +181,9 @@ public class ThreatIntelService {
         }
 
         return Mono.fromCallable(() -> InetAddress.getByName(target).getHostAddress())
-                .subscribeOn(Schedulers.boundedElastic()) 
+                .subscribeOn(Schedulers.boundedElastic())
                 .onErrorMap(e -> {
-                    log.warn("DNS çözümleme hatası. Hedef bulunamadı: {} ", target);
+                    log.warn("DNS çözümleme hatası. Hedef bulunamadı: {}", target);
                     return new UnresolvableTargetException("Hedef URL çözümlenemedi: " + target);
                 });
     }

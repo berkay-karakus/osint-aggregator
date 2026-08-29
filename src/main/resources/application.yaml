@@ -3,10 +3,13 @@ spring:
   application:
     name: osint-aggregator
 
+  config:
+    import: optional:file:.env[.properties]
+
   datasource:
     url: jdbc:mysql://localhost:3307/osint_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
     username: root
-    password: rootpassword
+    password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
@@ -24,10 +27,36 @@ spring:
 api:
   shodan:
     base-url: https://api.shodan.io
-    key: HmGDTGs0PaC1YPM6Dv1mRg3ovgcQ28WP
+    key: ${SHODAN_API_KEY}
   virustotal:
     base-url: https://www.virustotal.com/api/v3
-    key: df904c26d2667d29931e21e0016d27594fe0c4ce3fc1298e01b269772dceeda3
+    key: ${VIRUSTOTAL_API_KEY}
   otx:
     base-url: https://otx.alienvault.com/api/v1
-    key: "354da5c7c262f45810e8e0e3df7c794cf859837f8e673faa7ad36183856d3f84"
+    key: ${OTX_API_KEY}
+  criminalip:
+    base-url: https://api.criminalip.io
+    key: ${CRIMINALIP_API_KEY}
+  intelligance:
+    base-url: https://free.intelx.io/
+    key: ${INTELLIGENCEX_API_KEY}
+
+    
+osint:
+  correlation:
+    critical-ports: [21, 22, 23, 445, 3389]
+    database-ports: [1433, 1521, 3306, 5432, 27017, 6379]
+    weights:
+      vt-malicious: 15
+      vt-suspicious: 5
+      otx-pulse: 25
+      critical-port-base: 15
+      database-port-base: 20
+      criminalip-darkweb-base: 35
+      intelligencex-leak-mention: 20
+      intelligencex-darknet-mention: 12
+      intelligencex-paste-mention: 6
+      max-scored-mentions-per-category: 10
+    sigmoid:
+      k-steepness: 0.05
+      x0-midpoint: 75.0

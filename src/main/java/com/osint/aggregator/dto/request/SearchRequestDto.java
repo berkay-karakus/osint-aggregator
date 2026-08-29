@@ -12,4 +12,4 @@ public class SearchRequestDto {
 
     @NotBlank(message = "Target alanı boş bırakılamaz.")
     private String target;
-}
+}    
